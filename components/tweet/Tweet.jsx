@@ -5,6 +5,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import UserAvatar from "@/components/user/UserAvatar";
+import { timeAgo } from "@/services/timeAgo";
 import styles from "./Tweet.module.css";
 
 export default function Tweet({ tweet, onLike, onDelete, eager = false }) {
@@ -19,7 +20,9 @@ export default function Tweet({ tweet, onLike, onDelete, eager = false }) {
       <div className={styles.tweetContent}>
         <p>
           <span className={styles.name}>{tweet.name}</span>{" "}
-          <span className={styles.handle}>{tweet.handle}</span>
+          <span className={styles.handle}>
+            {tweet.handle} · {timeAgo(tweet.createdAt)}
+          </span>
         </p>
         <p className={styles.tweetText}>{tweet.text}</p>
 

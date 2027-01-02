@@ -56,3 +56,15 @@
   color: var(--app-muted);
   padding: 40px 0;
 }
+
+.loadMore {
+  display: block;
+  margin: 16px auto;
+  padding: 8px 20px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+

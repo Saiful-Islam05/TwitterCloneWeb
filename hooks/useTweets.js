@@ -1,74 +1,95 @@
 "use client";
 
-// All tweet logic in one hook, so /home (Feed) and /profile share it.
-//
-// Each new tweet stores the author's id. When we show a tweet we look the author
-// up again, so after a profile change (name, username, avatar) OLD tweets show
-// the new details too. Likes are stored per user in `likedBy`.
-import { useMemo } from "react";
-import { useLocalStorage } from "./useLocalStorage";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { tweets as seedTweets } from "@/data/data";
+import { getFeed, createTweet, toTweet } from "@/services/tweets";
+
+const PAGE_SIZE = 20;
 
 export function useTweets() {
-  const { user, users } = useAuth();
-  const [tweets, setTweets] = useLocalStorage("tweets", seedTweets);
+  const { user } = useAuth();
+  const userId = user?.id;
 
-  // stored tweets -> what the UI shows
-  const visible = useMemo(
-    () =>
-      tweets.map((t) => {
-        const author = t.authorId ? users.find((u) => u.id === t.authorId) : null;
-        const likedBy = t.likedBy ?? [];
-        return {
-          ...t,
-          name: author?.name ?? t.name,
-          handle: author ? `@${author.username}` : t.handle,
-          avatar: author ? author.avatar : t.avatar,
-          liked: Boolean(user) && likedBy.includes(user.id),
-          isMine: Boolean(user) && t.authorId === user.id,
-        };
-      }),
-    [tweets, users, user],
-  );
+  const [tweets, setTweets] = useState([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
-  function addTweet(text) {
-    const newTweet = {
-      id: Date.now(),
-      authorId: user.id,
-      // copy of the author details, used only if the account no longer exists
-      name: user.name,
-      handle: `@${user.username}`,
-      avatar: user.avatar,
-      text,
-      image: null,
-      replies: 0,
-      retweets: 0,
-      likes: 0,
-      likedBy: [],
+  useEffect(() => {
+    if (!userId) return;
+    let ignore = false;
+
+    getFeed(page, PAGE_SIZE)
+      .then((data) => {
+        if (ignore) return;
+        const loaded = data.tweets.map((dto) => toTweet(dto, userId));
+
+        setTweets((prev) => {
+          if (page === 1) return loaded;
+          const seen = new Set(prev.map((t) => t.id));
+          return [...prev, ...loaded.filter((t) => !seen.has(t.id))];
+        });
+        setHasMore(data.hasMore);
+      })
+      .catch((err) => {
+        if (!ignore) setError(err.message);
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+
+    return () => {
+      ignore = true;
     };
-    setTweets((prev) => [newTweet, ...prev]); // ADD to the top
+  }, [page, userId, reloadKey]);
+
+  async function addTweet(text) {
+    const dto = await createTweet(text); // throws ApiError if it fails
+    setTweets((prev) => [toTweet(dto, userId), ...prev]);
   }
 
+  function loadMore() {
+    if (loading) return;
+
+    // Retry the same page if the last request failed
+    if (error) {
+      setError("");
+      setLoading(true);
+      setReloadKey((k) => k + 1);
+      return;
+    }
+
+    if (!hasMore) return;
+    setLoading(true);
+    setPage((p) => p + 1);
+  }
+
+  // Likes aren't saved on the server yet - this only changes the screen.
   function toggleLike(id) {
     setTweets((prev) =>
-      prev.map((t) => {
-        if (t.id !== id) return t;
-        const likedBy = t.likedBy ?? [];
-        const liked = likedBy.includes(user.id);
-        return {
-          ...t,
-          likedBy: liked ? likedBy.filter((uid) => uid !== user.id) : [...likedBy, user.id],
-          likes: t.likes + (liked ? -1 : 1),
-        };
-      }),
-    ); // UPDATE one
+      prev.map((t) =>
+        t.id !== id
+          ? t
+          : { ...t, liked: !t.liked, likes: t.likes + (t.liked ? -1 : 1) },
+      ),
+    );
   }
 
+  // Homework: call DELETE /api/tweets/{id}.
   function deleteTweet(id) {
-    // only the author may delete
-    setTweets((prev) => prev.filter((t) => !(t.id === id && t.authorId === user.id))); // REMOVE one
+    setTweets((prev) => prev.filter((t) => t.id !== id));
   }
 
-  return { tweets: visible, addTweet, toggleLike, deleteTweet };
+  return {
+    tweets,
+    loading,
+    error,
+    hasMore,
+    loadMore,
+    addTweet,
+    toggleLike,
+    deleteTweet,
+  };
 }

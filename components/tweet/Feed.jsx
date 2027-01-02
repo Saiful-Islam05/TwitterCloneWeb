@@ -11,7 +11,16 @@ import UserToolbar from "@/components/user/UserToolbar";
 import styles from "./Feed.module.css";
 
 export default function Feed() {
-  const { tweets, addTweet, toggleLike, deleteTweet } = useTweets();
+  const {
+    tweets,
+    loading,
+    error,
+    hasMore,
+    loadMore,
+    addTweet,
+    toggleLike,
+    deleteTweet,
+  } = useTweets();
   const [search, setSearch] = useState("");
 
   // keep the tab title in sync with the number of tweets
@@ -24,7 +33,9 @@ export default function Feed() {
     if (query === "") return tweets;
 
     return tweets.filter(
-      (t) => t.text.toLowerCase().includes(query) || t.name.toLowerCase().includes(query),
+      (t) =>
+        t.text.toLowerCase().includes(query) ||
+        t.name.toLowerCase().includes(query),
     );
   }, [tweets, search]);
 
@@ -48,10 +59,26 @@ export default function Feed() {
 
       <NewTweet onAdd={addTweet} />
 
-      {tweets.length === 0 && <p className={styles.emptyFeed}>No tweets yet. Write one! ✍️</p>}
+      {error && (
+        <p className={styles.emptyFeed} role="alert">
+          {error}
+        </p>
+      )}
+
+      {error && !hasMore && !loading && (
+        <button type="button" className={styles.loadMore} onClick={loadMore}>
+          Retry
+        </button>
+      )}
+
+      {!loading && !error && tweets.length === 0 && (
+        <p className={styles.emptyFeed}>No tweets yet. Write one! ✍️</p>
+      )}
 
       {tweets.length > 0 && visibleTweets.length === 0 && (
-        <p className={styles.emptyFeed}>No tweets match &quot;{search}&quot; 🤷</p>
+        <p className={styles.emptyFeed}>
+          No tweets match &quot;{search}&quot; 🤷
+        </p>
       )}
 
       {visibleTweets.map((tweet, index) => (
@@ -63,6 +90,14 @@ export default function Feed() {
           eager={index === 0} // first tweet is visible right away - don't lazy-load its image
         />
       ))}
+
+      {loading && <p className={styles.emptyFeed}>Loading tweets…</p>}
+
+      {hasMore && !loading && (
+        <button type="button" className={styles.loadMore} onClick={loadMore}>
+          Load more
+        </button>
+      )}
     </>
   );
 }

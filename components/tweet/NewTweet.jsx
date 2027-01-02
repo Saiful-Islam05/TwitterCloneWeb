@@ -5,11 +5,13 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import UserAvatar from "@/components/user/UserAvatar";
 import styles from "./Tweet.module.css";
 
-const MAX = 280;
+const MAX = 200; // same as Tweet.MaxContentLength on the server
 
 export default function NewTweet({ onAdd }) {
   const { user } = useAuth();
   const [text, setText] = useState("");
+  const [posting, setPosting] = useState(false);
+  const [error, setError] = useState("");
   const textareaRef = useRef(null); // will hold the real <textarea>
 
   // on mount: load the saved draft and put the cursor in the tweet box.
@@ -32,11 +34,20 @@ export default function NewTweet({ onAdd }) {
   const charsLeft = MAX - text.length;
   const isEmpty = text.trim() === "";
 
-  function handleTweet() {
-    if (isEmpty) return;
-    onAdd(text.trim()); // tell the parent (Feed)
-    setText("");
-    textareaRef.current.focus(); // ready for the next tweet
+  async function handleTweet() {
+    if (isEmpty || posting) return;
+    setPosting(true);
+    setError("");
+
+    try {
+      await onAdd(text.trim()); // tell the parent (Feed)
+      setText(""); // clear only when the save worked
+    } catch (err) {
+      setError(err.fieldErrors?.content ?? err.message); // keep the text so the user can try again
+    } finally {
+      setPosting(false);
+      textareaRef.current?.focus(); // ready for the next tweet
+    }
   }
 
   // Ctrl + Enter (Cmd + Enter on Mac) posts the tweet
@@ -62,18 +73,22 @@ export default function NewTweet({ onAdd }) {
       </div>
 
       <div className={styles.newTweetFooter}>
-        <span className={`${styles.charCount} ${charsLeft < 20 ? styles.warning : ""}`}>
+        <span
+          className={`${styles.charCount} ${charsLeft < 20 ? styles.warning : ""}`}
+        >
           {charsLeft}
         </span>
         <button
           type="button"
           className={styles.tweetBtnSmall}
           onClick={handleTweet}
-          disabled={isEmpty}
+          disabled={isEmpty || posting}
         >
-          Tweet
+          {posting ? "Posting…" : "Tweet"}
         </button>
       </div>
+
+      {error && <p role="alert">{error}</p>}
     </>
   );
 }
